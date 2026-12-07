@@ -1,12 +1,13 @@
 /* =========================================================
    Expense Tracker — single source of truth + render pattern
    state  ──►  render()  ──►  DOM
-   Every user action changes `state`, then calls save() + render().
+   Every user action changes `state`, renders, then persists the
+   change to IndexedDB (see db.js) in the background.
    ========================================================= */
 
-const STORAGE_KEY = "expense-tracker:v1";
+const LEGACY_KEY = "expense-tracker:v1"; // old localStorage data, migrated once
 const THEME_KEY = "expense-tracker:theme";
-const BUDGET_KEY = "expense-tracker:budget";
+const LEGACY_BUDGET_KEY = "expense-tracker:budget";
 
 const CATEGORIES = {
   expense: [
@@ -32,22 +33,40 @@ const categoryById = (id) => ALL_CATEGORIES.find((c) => c.id === id) || { label:
 
 /* ---------- State ---------- */
 const state = {
-  transactions: load(),
+  transactions: [], // loaded from IndexedDB in init()
   filters: { search: "", type: "all", category: "all", month: "" },
   editingId: null,
   lastDeleted: null, // for undo
-  budget: Number(localStorage.getItem(BUDGET_KEY)) || 0,
+  budget: 0,
 };
 
-function load() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-  } catch {
-    return [];
-  }
+// Write to the DB. The UI is already updated ("optimistic update");
+// if the write fails we tell the user instead of failing silently.
+function persist(promise) {
+  return promise.catch((err) => {
+    console.error("DB error:", err);
+    toast("⚠️ Could not save to database");
+  });
 }
-function save() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.transactions));
+
+// One-time move of old localStorage data into IndexedDB.
+async function migrateFromLocalStorage() {
+  const raw = localStorage.getItem(LEGACY_KEY);
+  if (raw) {
+    try {
+      const old = JSON.parse(raw) || [];
+      if (old.length) await DB.putMany(old);
+    } catch (err) {
+      console.error("Migration failed:", err);
+      return; // keep the old data so nothing is lost
+    }
+    localStorage.removeItem(LEGACY_KEY);
+  }
+  const oldBudget = localStorage.getItem(LEGACY_BUDGET_KEY);
+  if (oldBudget !== null) {
+    await DB.setSetting("budget", Number(oldBudget) || 0);
+    localStorage.removeItem(LEGACY_BUDGET_KEY);
+  }
 }
 
 /* ---------- DOM refs ---------- */
@@ -158,7 +177,7 @@ function editBudget() {
     if (saveIt) {
       const v = parseFloat(input.value);
       state.budget = v > 0 ? v : 0;
-      localStorage.setItem(BUDGET_KEY, state.budget);
+      persist(DB.setSetting("budget", state.budget));
       toast(state.budget ? "Budget saved" : "Budget removed");
     }
     wrap.replaceWith(el.budgetBtn);
@@ -289,17 +308,19 @@ function handleSubmit(e) {
     category: el.category.value,
   };
 
+  let saved;
   if (state.editingId) {
-    state.transactions = state.transactions.map((t) =>
-      t.id === state.editingId ? { ...t, ...data } : t
-    );
+    const old = state.transactions.find((t) => t.id === state.editingId);
+    saved = { ...old, ...data };
+    state.transactions = state.transactions.map((t) => (t.id === saved.id ? saved : t));
     toast("Transaction updated");
   } else {
-    state.transactions.push({ id: uid(), createdAt: Date.now(), ...data });
+    saved = { id: uid(), createdAt: Date.now(), ...data };
+    state.transactions.push(saved);
     toast(`${data.type === "income" ? "Income" : "Expense"} added`);
   }
 
-  save();
+  persist(DB.put(saved)); // one row written, not the whole list
   resetForm();
   render();
 }
@@ -326,7 +347,7 @@ function deleteTx(id) {
   state.lastDeleted = { tx: state.transactions[index], index };
   state.transactions.splice(index, 1);
   if (state.editingId === id) resetForm();
-  save();
+  persist(DB.remove(id));
   render();
   toast("Transaction deleted", { label: "Undo", onClick: undoDelete });
 }
@@ -336,7 +357,7 @@ function undoDelete() {
   const { tx, index } = state.lastDeleted;
   state.transactions.splice(index, 0, tx);
   state.lastDeleted = null;
-  save();
+  persist(DB.put(tx));
   render();
   toast("Restored");
 }
@@ -444,6 +465,20 @@ applyTheme(
     (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
 );
 fillFilterCategories();
-el.budgetBtn.textContent = state.budget ? "Edit budget" : "Set budget";
 resetForm();
-render();
+render(); // show the empty UI right away, then fill it from the DB
+
+async function init() {
+  try {
+    await migrateFromLocalStorage();
+    const [transactions, budget] = await Promise.all([DB.getAll(), DB.getSetting("budget")]);
+    state.transactions = transactions || [];
+    state.budget = Number(budget) || 0;
+  } catch (err) {
+    console.error("Could not open database:", err);
+    toast("⚠️ Database unavailable. Changes won't be saved");
+  }
+  el.budgetBtn.textContent = state.budget ? "Edit budget" : "Set budget";
+  render();
+}
+init();
