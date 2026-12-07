@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Expense Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>💰 Expense Tracker</h1>
+    <div class="topbar-actions">
+      <button id="exportBtn" class="btn ghost" title="Download as CSV">⬇ Export CSV</button>
+      <button id="themeBtn" class="btn ghost" title="Toggle theme">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Summary cards -->
+    <section class="summary">
+      <div class="card balance">
+        <span class="label">Balance</span>
+        <span id="balance" class="value">₹0.00</span>
+      </div>
+      <div class="card income">
+        <span class="label">Income</span>
+        <span id="income" class="value">₹0.00</span>
+      </div>
+      <div class="card expense">
+        <span class="label">Expense</span>
+        <span id="expense" class="value">₹0.00</span>
+      </div>
+    </section>
+
+    <div class="grid">
+      <!-- Add / edit form -->
+      <section class="panel">
+        <h2 id="formTitle">Add transaction</h2>
+        <form id="txForm" novalidate>
+          <div class="type-toggle">
+            <input type="radio" name="type" id="typeExpense" value="expense" checked />
+            <label for="typeExpense">Expense</label>
+            <input type="radio" name="type" id="typeIncome" value="income" />
+            <label for="typeIncome">Income</label>
+          </div>
+
+          <label class="field">
+            <span>Description</span>
+            <input type="text" id="desc" placeholder="e.g. Groceries" maxlength="60" />
+          </label>
+
+          <div class="row">
+            <label class="field">
+              <span>Amount (₹)</span>
+              <input type="number" id="amount" placeholder="0.00" min="0" step="0.01" />
+            </label>
+            <label class="field">
+              <span>Date</span>
+              <input type="date" id="date" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Category</span>
+            <select id="category"></select>
+          </label>
+
+          <p id="formError" class="error" role="alert"></p>
+
+          <div class="form-actions">
+            <button type="submit" id="submitBtn" class="btn primary">Add</button>
+            <button type="button" id="cancelEdit" class="btn ghost hidden">Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Category breakdown -->
+      <section class="panel">
+        <div class="budget">
+          <div class="bar-head">
+            <span><strong>Monthly budget</strong> <span id="budgetMonth" class="muted"></span></span>
+            <button id="budgetBtn" class="btn ghost small">Set budget</button>
+          </div>
+          <div class="bar-track big"><div id="budgetFill" class="bar-fill"></div></div>
+          <p id="budgetText" class="muted"></p>
+        </div>
+        <h2>Spending by category</h2>
+        <div id="breakdown" class="breakdown"></div>
+      </section>
+    </div>
+
+    <!-- Transactions list -->
+    <section class="panel">
+      <div class="list-header">
+        <h2>Transactions</h2>
+        <div class="filters">
+          <input type="search" id="search" placeholder="Search…" />
+          <select id="filterType">
+            <option value="all">All types</option>
+            <option value="income">Income</option>
+            <option value="expense">Expense</option>
+          </select>
+          <select id="filterCategory"></select>
+          <input type="month" id="filterMonth" title="Filter by month" />
+          <button id="clearFilters" class="btn ghost small">Reset</button>
+        </div>
+      </div>
+      <p id="filteredTotal" class="muted"></p>
+      <ul id="txList" class="tx-list"></ul>
+      <p id="emptyState" class="empty">No transactions yet. Add one above 👆</p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
